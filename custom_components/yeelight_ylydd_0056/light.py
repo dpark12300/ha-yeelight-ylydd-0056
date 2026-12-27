@@ -30,6 +30,8 @@ from .protocol import COMMAND_ID, encode_effect, encode_power
 
 _LOGGER = logging.getLogger(__name__)
 
+SERVICE_DISCOVERY_TIMEOUT = 5
+
 
 class YeelightYlyddLight(LightEntity):
     """Representation of a Yeelight YLYDD-0056 string light."""
@@ -101,6 +103,17 @@ class YeelightYlyddLight(LightEntity):
             timeout=15,
         )
         try:
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + SERVICE_DISCOVERY_TIMEOUT
+            characteristic = None
+            while characteristic is None:
+                characteristic = client.services.get_characteristic(
+                    UUID(WRITE_CHARACTERISTIC)
+                )
+                if characteristic is not None or loop.time() >= deadline:
+                    break
+                await asyncio.sleep(0.1)
+
             services = [
                 (service.uuid, [char.uuid for char in service.characteristics])
                 for service in client.services
@@ -110,9 +123,6 @@ class YeelightYlyddLight(LightEntity):
                 "characteristics: %s",
                 self._address,
                 services,
-            )
-            characteristic = client.services.get_characteristic(
-                UUID(WRITE_CHARACTERISTIC)
             )
             if characteristic is None:
                 discovered = sorted(
@@ -126,6 +136,7 @@ class YeelightYlyddLight(LightEntity):
                 raise HomeAssistantError(
                     "Yeelight command characteristic "
                     f"{WRITE_CHARACTERISTIC} was not found "
+                    "after GATT service discovery "
                     f"(discovered characteristics: {found})"
                 )
             if "write-without-response" in characteristic.properties:
@@ -137,7 +148,7 @@ class YeelightYlyddLight(LightEntity):
                     "Yeelight command characteristic is not writable"
                 )
 
-            reply = asyncio.get_running_loop().create_future()
+            reply = loop.create_future()
 
             def handle_notification(sender: Any, data: bytearray) -> None:
                 """Resolve the command from its Yeelight JSON-RPC response."""
