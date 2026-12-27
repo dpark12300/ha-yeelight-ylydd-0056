@@ -41,6 +41,7 @@ class YeelightYlyddLight(LightEntity):
         self._address = entry.data[CONF_ADDRESS]
         self._attr_unique_id = self._address
         self._attr_is_on = None
+        self._attr_color_mode = None
         self._attr_effect: str | None = None
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, self._address)},
@@ -68,6 +69,7 @@ class YeelightYlyddLight(LightEntity):
 
         await self._async_send(commands)
         self._attr_is_on = True
+        self._attr_color_mode = ColorMode.ONOFF
         if effect_name is not None:
             self._attr_effect = effect_name
         self.async_write_ha_state()
@@ -76,6 +78,7 @@ class YeelightYlyddLight(LightEntity):
         """Turn off the light."""
         await self._async_send([encode_props({"power": "off"})])
         self._attr_is_on = False
+        self._attr_color_mode = None
         self.async_write_ha_state()
 
     async def _async_send(self, commands: list[bytes]) -> None:
