@@ -12,7 +12,12 @@ from bleak import BleakClient
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.service import BleakGATTServiceCollection
 from bleak.exc import BleakError
-from bleak_retry_connector import close_stale_connections, establish_connection
+from bleak_retry_connector import (
+    clear_cache,
+    close_stale_connections,
+    establish_connection,
+    wait_for_device_to_reappear,
+)
 
 from homeassistant.components import bluetooth
 from homeassistant.components.light import (
@@ -88,7 +93,7 @@ class YeelightYlyddLight(LightEntity):
         self._attr_color_mode = None
         self.async_write_ha_state()
 
-    async def _async_send(self, command: bytes) -> None:
+    async def _async_send(self, command: bytes, *, _cache_retry: bool = True) -> None:
         """Connect through Home Assistant Bluetooth and wait for the reply."""
         device = bluetooth.async_ble_device_from_address(
             self._hass, self._address, connectable=True
@@ -106,6 +111,7 @@ class YeelightYlyddLight(LightEntity):
             max_attempts=3,
             timeout=15,
         )
+        disconnected = False
         try:
             loop = asyncio.get_running_loop()
             deadline = loop.time() + SERVICE_DISCOVERY_TIMEOUT
@@ -144,6 +150,28 @@ class YeelightYlyddLight(LightEntity):
                 services,
             )
             if characteristic is None:
+                if _cache_retry and (service_collection is None or not services):
+                    await client.disconnect()
+                    disconnected = True
+                    if not await clear_cache(self._address):
+                        raise HomeAssistantError(
+                            "Yeelight GATT services are empty and the BlueZ "
+                            "service cache could not be cleared"
+                        )
+                    if not await wait_for_device_to_reappear(
+                        device, SERVICE_DISCOVERY_TIMEOUT
+                    ):
+                        raise HomeAssistantError(
+                            "Yeelight disappeared from BlueZ after clearing its "
+                            "service cache"
+                        )
+                    _LOGGER.debug(
+                        "Cleared the BlueZ service cache for Yeelight %s; "
+                        "retrying GATT discovery once",
+                        self._address,
+                    )
+                    await self._async_send(command, _cache_retry=False)
+                    return
                 if service_collection is None and service_discovery_error is not None:
                     raise HomeAssistantError(
                         "Yeelight GATT service discovery did not complete: "
@@ -221,7 +249,8 @@ class YeelightYlyddLight(LightEntity):
                 f"Unable to send a command to Yeelight {self._address}: {err}"
             ) from err
         finally:
-            await client.disconnect()
+            if not disconnected:
+                await client.disconnect()
 
 
 async def async_setup_entry(
