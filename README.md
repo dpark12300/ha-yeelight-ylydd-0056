@@ -43,4 +43,11 @@ The app's captured **Independence Day** effect request is:
 {"id":8,"method":"set_fx_effect","params":[80,0,1,{}]}
 ```
 
-The original BLE inspection probes are in `tools/`.
+The original BLE inspection probes are in `tools/`. Pass a device address on
+the command line or set `YEELIGHT_BLE_ADDRESS`:
+
+```bash
+python tools/ble_monitor.py --address AA:BB:CC:DD:EE:FF
+# or
+YEELIGHT_BLE_ADDRESS=AA:BB:CC:DD:EE:FF python tools/ble_inspector.py
+```

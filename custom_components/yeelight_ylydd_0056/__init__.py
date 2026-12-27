@@ -1,5 +1,7 @@
 """Yeelight YLYDD-0056 Bluetooth integration."""
 
+import asyncio
+
 from bleak.exc import BleakError
 
 from homeassistant.config_entries import ConfigEntry
@@ -19,6 +21,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     client = YeelightBleClient(hass, address)
     try:
         await client.async_connect()
+    except asyncio.CancelledError:
+        await client.async_close()
+        raise
     except (BleakError, HomeAssistantError) as err:
         await client.async_close()
         raise ConfigEntryNotReady(

@@ -13,7 +13,8 @@
       "invalid_address": "Enter a Bluetooth address in the format AA:BB:CC:DD:EE:FF."
     },
     "abort": {
-      "already_configured": "This Bluetooth device is already configured."
+      "already_configured": "This Bluetooth device is already configured.",
+      "invalid_address": "The discovered Bluetooth address is invalid."
     }
   }
 }

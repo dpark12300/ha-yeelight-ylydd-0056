@@ -17,6 +17,8 @@ _PROTOCOL_MODULE = module_from_spec(_PROTOCOL_SPEC)
 _PROTOCOL_SPEC.loader.exec_module(_PROTOCOL_MODULE)
 encode_effect = _PROTOCOL_MODULE.encode_effect
 encode_power = _PROTOCOL_MODULE.encode_power
+parse_notification = _PROTOCOL_MODULE.parse_notification
+parse_state_update = _PROTOCOL_MODULE.parse_state_update
 _CONSTANTS_PATH = (
     Path(__file__).parents[1]
     / "custom_components"
@@ -88,6 +90,34 @@ class ProtocolTests(unittest.TestCase):
                 "Neon": (92, 0),
                 "Magic": (90, 0),
             },
+        )
+
+    def test_parse_notification_rejects_malformed_json(self) -> None:
+        """Malformed and non-object notification payloads are ignored."""
+        self.assertIsNone(parse_notification(b"{"))
+        self.assertIsNone(parse_notification(b"[1,2,3]"))
+
+    def test_parse_power_state_notification(self) -> None:
+        """Power property notifications update integration state."""
+        self.assertEqual(
+            parse_state_update({"params": {"power": "on"}}),
+            {"is_on": True},
+        )
+        self.assertEqual(
+            parse_state_update({"params": {"power": "off"}}),
+            {"is_on": False},
+        )
+
+    def test_parse_effect_state_notification(self) -> None:
+        """Captured effect property notifications map to effect IDs."""
+        message = {
+            "params": {
+                "fx_effect": '{"effect_id":47,"custom_id":0}'
+            }
+        }
+        self.assertEqual(
+            parse_state_update(message),
+            {"effect": (47, 0)},
         )
 
 
