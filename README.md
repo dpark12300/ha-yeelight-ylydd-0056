@@ -13,9 +13,11 @@ adapter or Bluetooth proxy that can connect to the lights.
 
 ## Controls
 
-The light entity supports power. The `props` messages observed on the notify
-characteristic are state reports, not control commands. Brightness, color, and
-effect control are not included until their write commands are captured.
+The light entity supports power and the captured effects: **Independence Day**
+and the observed `(effect_id, custom_id)` pairs `(0, 3)`, `(0, 17)`, `(0, 39)`,
+`(0, 42)`, `(0, 47)`, `(0, 97)`, `(0, 98)`, and `(0, 99)`. The unnamed pairs
+are shown numerically. Brightness and color controls are not included because
+their write commands have not been captured.
 
 The integration keeps an optimistic state for commands sent from Home
 Assistant. State changes made in the Yeelight app are not currently reported
@@ -30,6 +32,12 @@ acknowledgment and property notifications. For example:
 
 ```json
 {"id":1,"method":"set_power","params":["on","sudden",0]}
+```
+
+The app's captured **Independence Day** effect request is:
+
+```json
+{"id":8,"method":"set_fx_effect","params":[80,0,1,{}]}
 ```
 
 The original BLE inspection probes are in `tools/`.

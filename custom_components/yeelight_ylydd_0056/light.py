@@ -14,6 +14,7 @@ from homeassistant.components import bluetooth
 from homeassistant.components.light import (
     ColorMode,
     LightEntity,
+    LightEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS
@@ -22,8 +23,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, NOTIFY_CHARACTERISTIC, WRITE_CHARACTERISTIC
-from .protocol import COMMAND_ID, encode_power
+from .const import DOMAIN, EFFECTS, NOTIFY_CHARACTERISTIC, WRITE_CHARACTERISTIC
+from .protocol import COMMAND_ID, encode_effect, encode_power
 
 
 class YeelightYlyddLight(LightEntity):
@@ -33,6 +34,8 @@ class YeelightYlyddLight(LightEntity):
     _attr_name = "String lights"
     _attr_should_poll = False
     _attr_supported_color_modes = {ColorMode.ONOFF}
+    _attr_supported_features = LightEntityFeature.EFFECT
+    _attr_effect_list = list(EFFECTS)
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the light entity."""
@@ -41,6 +44,7 @@ class YeelightYlyddLight(LightEntity):
         self._attr_unique_id = self._address
         self._attr_is_on = None
         self._attr_color_mode = None
+        self._attr_effect = None
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, self._address)},
             manufacturer="Yeelight",
@@ -49,10 +53,23 @@ class YeelightYlyddLight(LightEntity):
         )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Turn on the light."""
+        """Turn on the light, optionally selecting a captured effect."""
+        effect_name = kwargs.get("effect")
+        effect = None
+        if effect_name is not None:
+            if not isinstance(effect_name, str) or effect_name not in EFFECTS:
+                raise HomeAssistantError(
+                    f"Unsupported Yeelight effect: {effect_name}"
+                )
+            effect = EFFECTS[effect_name]
+
         await self._async_send(encode_power(True))
+        if effect is not None:
+            await self._async_send(encode_effect(*effect))
         self._attr_is_on = True
         self._attr_color_mode = ColorMode.ONOFF
+        if effect_name is not None:
+            self._attr_effect = effect_name
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:

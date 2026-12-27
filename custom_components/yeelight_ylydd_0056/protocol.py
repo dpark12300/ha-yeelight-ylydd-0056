@@ -13,3 +13,13 @@ def encode_power(is_on: bool) -> bytes:
         "params": ["on" if is_on else "off", "sudden", 0],
     }
     return (json.dumps(message, separators=(",", ":")) + "\r\n").encode("utf-8")
+
+
+def encode_effect(effect_id: int, custom_id: int) -> bytes:
+    """Encode a captured set_fx_effect request."""
+    message = {
+        "id": COMMAND_ID,
+        "method": "set_fx_effect",
+        "params": [effect_id, custom_id, 1, {}],
+    }
+    return (json.dumps(message, separators=(",", ":")) + "\r\n").encode("utf-8")

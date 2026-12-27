@@ -15,6 +15,7 @@ if _PROTOCOL_SPEC is None or _PROTOCOL_SPEC.loader is None:
     raise RuntimeError("Could not load Yeelight protocol module")
 _PROTOCOL_MODULE = module_from_spec(_PROTOCOL_SPEC)
 _PROTOCOL_SPEC.loader.exec_module(_PROTOCOL_MODULE)
+encode_effect = _PROTOCOL_MODULE.encode_effect
 encode_power = _PROTOCOL_MODULE.encode_power
 
 
@@ -33,6 +34,17 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(
             encode_power(False),
             b'{"id":1,"method":"set_power","params":["off","sudden",0]}\r\n',
+        )
+
+    def test_encode_captured_effect_command(self) -> None:
+        """Effect writes match the captured Yeelight RPC structure."""
+        self.assertEqual(
+            encode_effect(80, 0),
+            b'{"id":1,"method":"set_fx_effect","params":[80,0,1,{}]}\r\n',
+        )
+        self.assertEqual(
+            encode_effect(0, 3),
+            b'{"id":1,"method":"set_fx_effect","params":[0,3,1,{}]}\r\n',
         )
 
 
