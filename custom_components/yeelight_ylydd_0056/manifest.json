@@ -4,6 +4,10 @@
   "codeowners": [],
   "config_flow": true,
   "dependencies": ["bluetooth", "bluetooth_adapters"],
+  "bluetooth": [
+    {"connectable": true, "local_name": "Yeelight"},
+    {"connectable": true, "local_name": "YLYDD-0056"}
+  ],
   "iot_class": "local_push",
   "version": "0.1.0"
 }

@@ -1,10 +1,17 @@
 import asyncio
+import argparse
+import os
 from bleak import BleakClient, BleakScanner
 
-ADDRESS = "F8:24:41:3A:C2:99"
-
 async def main():
-    device = await BleakScanner.find_device_by_address(ADDRESS, timeout=15)
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--address",
+        default=os.environ.get("YEELIGHT_BLE_ADDRESS"),
+        required="YEELIGHT_BLE_ADDRESS" not in os.environ,
+    )
+    args = parser.parse_args()
+    device = await BleakScanner.find_device_by_address(args.address, timeout=15)
 
     if device is None:
         print("Device not found. Make sure the lights are powered on.")

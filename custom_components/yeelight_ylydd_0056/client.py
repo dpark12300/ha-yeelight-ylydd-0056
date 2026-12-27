@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from collections.abc import Callable
 from typing import Any
 from uuid import UUID
 
@@ -24,12 +25,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import NOTIFY_CHARACTERISTIC, WRITE_CHARACTERISTIC
-from .protocol import COMMAND_ID
+from .protocol import COMMAND_ID, parse_notification, parse_state_update
 
 _LOGGER = logging.getLogger(__name__)
 
 SERVICE_DISCOVERY_TIMEOUT = 5
 SERVICE_DISCOVERY_NOT_READY = "Service Discovery has not been performed yet"
+RECONNECT_DELAYS = (1, 2, 4, 8, 16)
 
 
 class YeelightBleClient:
@@ -47,6 +49,24 @@ class YeelightBleClient:
         self._cleanup_tasks: dict[BleakClient, asyncio.Task[None]] = {}
         self._reconnect_task: asyncio.Task[None] | None = None
         self._closed = False
+        self._notification_buffer = bytearray()
+        self._state_listeners: set[Callable[[dict[str, Any]], None]] = set()
+
+    def async_add_state_listener(
+        self, listener: Callable[[dict[str, Any]], None]
+    ) -> Callable[[], None]:
+        """Add a state-change listener and return a remover."""
+        self._state_listeners.add(listener)
+
+        def remove_listener() -> None:
+            self._state_listeners.discard(listener)
+
+        return remove_listener
+
+    def _async_notify_state(self, state: dict[str, Any]) -> None:
+        """Notify all listeners of a state update."""
+        for listener in tuple(self._state_listeners):
+            listener(state)
 
     async def async_connect(self) -> None:
         """Connect and prepare GATT characteristics and notifications."""
@@ -267,8 +287,28 @@ class YeelightBleClient:
         """Attempt to restore the persistent connection after a disconnect."""
         try:
             await asyncio.shield(cleanup_task)
-            async with self._lock:
-                await self._async_ensure_connected()
+            delay_index = 0
+            while not self._closed:
+                delay = RECONNECT_DELAYS[
+                    min(delay_index, len(RECONNECT_DELAYS) - 1)
+                ]
+                if self._closed:
+                    return
+                try:
+                    async with self._lock:
+                        await self._async_ensure_connected()
+                    _LOGGER.info(
+                        "Reconnected to Yeelight %s", self._address
+                    )
+                    return
+                except (BleakError, HomeAssistantError) as err:
+                    _LOGGER.warning(
+                        "Unable to reconnect to Yeelight %s: %s",
+                        self._address,
+                        err,
+                    )
+                await asyncio.sleep(delay)
+                delay_index += 1
         except (BleakError, HomeAssistantError) as err:
             _LOGGER.warning(
                 "Unable to reconnect to Yeelight %s: %s", self._address, err
@@ -315,14 +355,40 @@ class YeelightBleClient:
 
     def _handle_notification(self, sender: Any, data: bytearray) -> None:
         """Resolve the current command from its Yeelight JSON-RPC response."""
+        del sender
+        self._notification_buffer.extend(data)
+        while b"\r\n" in self._notification_buffer:
+            frame, _, remainder = self._notification_buffer.partition(b"\r\n")
+            self._notification_buffer = bytearray(remainder)
+            if not frame.strip():
+                continue
+            self._handle_notification_frame(bytes(frame))
+
+        # Some platforms deliver already-terminated or newline-free JSON
+        # notifications. Parse one complete document once the framing is
+        # unambiguous by trying it as a standalone frame.
+        if self._notification_buffer:
+            frame = bytes(self._notification_buffer).strip()
+            try:
+                message = parse_notification(frame)
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                message = None
+            if message is not None:
+                self._notification_buffer.clear()
+                self._handle_notification_frame(frame)
+
+    def _handle_notification_frame(self, frame: bytes) -> None:
+        """Process one complete notification frame."""
+        message = parse_notification(frame)
+        if message is None:
+            return
+
+        state = parse_state_update(message)
+        if state:
+            self._async_notify_state(state)
+
         reply = self._pending_reply
-        if reply is None or reply.done():
-            return
-        try:
-            message = json.loads(data)
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            return
-        if not isinstance(message, dict) or message.get("id") != COMMAND_ID:
+        if reply is None or reply.done() or message.get("id") != COMMAND_ID:
             return
         error = message.get("error")
         if isinstance(error, dict):
@@ -334,7 +400,9 @@ class YeelightBleClient:
         elif message.get("result") == ["ok"]:
             reply.set_result(None)
         else:
-            reply.set_exception(HomeAssistantError("Unexpected response from Yeelight"))
+            reply.set_exception(
+                HomeAssistantError("Unexpected response from Yeelight")
+            )
 
     async def _async_disconnect(self, client: BleakClient) -> None:
         """Clear ownership and await backend cleanup for this client."""
