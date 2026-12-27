@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from typing import Any
+from uuid import UUID
 
 from bleak import BleakClient
 from bleak.exc import BleakError
@@ -98,11 +99,21 @@ class YeelightYlyddLight(LightEntity):
         )
         try:
             characteristic = client.services.get_characteristic(
-                WRITE_CHARACTERISTIC
+                UUID(WRITE_CHARACTERISTIC)
             )
             if characteristic is None:
+                discovered = sorted(
+                    {
+                        str(char.uuid)
+                        for service in client.services
+                        for char in service.characteristics
+                    }
+                )
+                found = ", ".join(discovered) if discovered else "none"
                 raise HomeAssistantError(
-                    "Yeelight command characteristic was not found"
+                    "Yeelight command characteristic "
+                    f"{WRITE_CHARACTERISTIC} was not found "
+                    f"(discovered characteristics: {found})"
                 )
             if "write-without-response" in characteristic.properties:
                 response = False
