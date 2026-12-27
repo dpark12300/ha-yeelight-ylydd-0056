@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any
 from uuid import UUID
 
@@ -26,6 +27,8 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, EFFECTS, NOTIFY_CHARACTERISTIC, WRITE_CHARACTERISTIC
 from .protocol import COMMAND_ID, encode_effect, encode_power
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class YeelightYlyddLight(LightEntity):
@@ -98,6 +101,16 @@ class YeelightYlyddLight(LightEntity):
             timeout=15,
         )
         try:
+            services = [
+                (service.uuid, [char.uuid for char in service.characteristics])
+                for service in client.services
+            ]
+            _LOGGER.debug(
+                "Connected to Yeelight %s; discovered GATT services and "
+                "characteristics: %s",
+                self._address,
+                services,
+            )
             characteristic = client.services.get_characteristic(
                 UUID(WRITE_CHARACTERISTIC)
             )
