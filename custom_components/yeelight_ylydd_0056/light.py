@@ -187,8 +187,14 @@ class YeelightYlyddLight(LightEntity):
                     "Timed out waiting for a Yeelight command response"
                 ) from err
         except BleakError as err:
+            _LOGGER.debug(
+                "Bleak operation failed for Yeelight %s: %s",
+                self._address,
+                err,
+                exc_info=True,
+            )
             raise HomeAssistantError(
-                f"Unable to send a command to Yeelight {self._address}"
+                f"Unable to send a command to Yeelight {self._address}: {err}"
             ) from err
         finally:
             await client.disconnect()
