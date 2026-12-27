@@ -1,20 +1,15 @@
 """Encoding for the YLYDD-0056 JSON-over-BLE protocol."""
 
 import json
-from collections.abc import Mapping
-from typing import Any
+
+COMMAND_ID = 1
 
 
-def encode_props(params: Mapping[str, Any]) -> bytes:
-    """Encode a Yeelight props command terminated with CRLF."""
-    message = {"method": "props", "params": params}
+def encode_power(is_on: bool) -> bytes:
+    """Encode a Yeelight set_power request terminated with CRLF."""
+    message = {
+        "id": COMMAND_ID,
+        "method": "set_power",
+        "params": ["on" if is_on else "off", "sudden", 0],
+    }
     return (json.dumps(message, separators=(",", ":")) + "\r\n").encode("utf-8")
-
-
-def encode_effect(custom_id: int) -> bytes:
-    """Encode a command selecting one of the light's custom effects."""
-    effect = json.dumps(
-        {"effect_id": 0, "custom_id": custom_id},
-        separators=(",", ":"),
-    )
-    return encode_props({"fx_effect": effect})

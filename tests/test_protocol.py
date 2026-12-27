@@ -15,26 +15,24 @@ if _PROTOCOL_SPEC is None or _PROTOCOL_SPEC.loader is None:
     raise RuntimeError("Could not load Yeelight protocol module")
 _PROTOCOL_MODULE = module_from_spec(_PROTOCOL_SPEC)
 _PROTOCOL_SPEC.loader.exec_module(_PROTOCOL_MODULE)
-encode_effect = _PROTOCOL_MODULE.encode_effect
-encode_props = _PROTOCOL_MODULE.encode_props
+encode_power = _PROTOCOL_MODULE.encode_power
 
 
 class ProtocolTests(unittest.TestCase):
     """Verify commands against captured Yeelight BLE payloads."""
 
-    def test_encode_power_command(self) -> None:
-        """Power commands match the captured JSON and CRLF terminator."""
+    def test_encode_power_on_command(self) -> None:
+        """The verified Yeelight JSON-RPC on command is correctly framed."""
         self.assertEqual(
-            encode_props({"power": "on"}),
-            b'{"method":"props","params":{"power":"on"}}\r\n',
+            encode_power(True),
+            b'{"id":1,"method":"set_power","params":["on","sudden",0]}\r\n',
         )
 
-    def test_encode_effect_command(self) -> None:
-        """The effect parameter is a JSON string nested in the props object."""
+    def test_encode_power_off_command(self) -> None:
+        """The off command has the corresponding power value."""
         self.assertEqual(
-            encode_effect(3),
-            b'{"method":"props","params":{"fx_effect":"{\\"effect_id\\":0,'
-            b'\\"custom_id\\":3}"}}\r\n',
+            encode_power(False),
+            b'{"id":1,"method":"set_power","params":["off","sudden",0]}\r\n',
         )
 
 

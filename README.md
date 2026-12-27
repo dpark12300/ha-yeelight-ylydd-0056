@@ -1,7 +1,7 @@
 # Yeelight YLYDD-0056
 
 Home Assistant custom integration for Yeelight YLYDD-0056 Bluetooth string
-lights. It sends the JSON-over-BLE commands observed from the Yeelight app.
+lights. It sends the verified JSON-RPC power command over BLE.
 
 ## Installation
 
@@ -13,10 +13,9 @@ adapter or Bluetooth proxy that can connect to the lights.
 
 ## Controls
 
-The light entity supports power and the captured built-in effects (custom IDs
-3, 17, 39, 42, 47, 97, 98, and 99). Effect names are shown as their numeric
-IDs because descriptive names have not been captured. Brightness and color
-commands are not included because their protocol has not been verified.
+The light entity supports power. The `props` messages observed on the notify
+characteristic are state reports, not control commands. Brightness, color, and
+effect control are not included until their write commands are captured.
 
 The integration keeps an optimistic state for commands sent from Home
 Assistant. State changes made in the Yeelight app are not currently reported
@@ -24,19 +23,13 @@ back to Home Assistant.
 
 ## BLE protocol
 
-Commands are UTF-8 JSON followed by CRLF and written to characteristic
-`0000ae3b-0000-1000-8000-00805f9b34fb`. The paired
-`0000ae3c-0000-1000-8000-00805f9b34fb` characteristic provides notifications.
-For example:
+Power commands use a Yeelight JSON-RPC `set_power` request, terminated by
+CRLF, on write characteristic `0000ae3b-0000-1000-8000-00805f9b34fb`. The
+paired `0000ae3c-0000-1000-8000-00805f9b34fb` characteristic returns the RPC
+acknowledgment and property notifications. For example:
 
 ```json
-{"method":"props","params":{"power":"on"}}
-```
-
-Effects use the `fx_effect` property, whose value is itself a JSON string:
-
-```json
-{"method":"props","params":{"fx_effect":"{\"effect_id\":0,\"custom_id\":3}"}}
+{"id":1,"method":"set_power","params":["on","sudden",0]}
 ```
 
 The original BLE inspection probes are in `tools/`.

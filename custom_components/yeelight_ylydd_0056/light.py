@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 from typing import Any
 
 from bleak import BleakClient
@@ -12,7 +14,6 @@ from homeassistant.components import bluetooth
 from homeassistant.components.light import (
     ColorMode,
     LightEntity,
-    LightEntityFeature,
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS
@@ -21,8 +22,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, EFFECT_IDS, WRITE_CHARACTERISTIC
-from .protocol import encode_effect, encode_props
+from .const import DOMAIN, NOTIFY_CHARACTERISTIC, WRITE_CHARACTERISTIC
+from .protocol import COMMAND_ID, encode_power
 
 
 class YeelightYlyddLight(LightEntity):
@@ -32,8 +33,6 @@ class YeelightYlyddLight(LightEntity):
     _attr_name = "String lights"
     _attr_should_poll = False
     _attr_supported_color_modes = {ColorMode.ONOFF}
-    _attr_supported_features = LightEntityFeature.EFFECT
-    _attr_effect_list = [f"Effect {effect_id}" for effect_id in EFFECT_IDS]
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         """Initialize the light entity."""
@@ -42,7 +41,6 @@ class YeelightYlyddLight(LightEntity):
         self._attr_unique_id = self._address
         self._attr_is_on = None
         self._attr_color_mode = None
-        self._attr_effect: str | None = None
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, self._address)},
             manufacturer="Yeelight",
@@ -51,38 +49,21 @@ class YeelightYlyddLight(LightEntity):
         )
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        """Turn on the light, optionally selecting a captured effect."""
-        effect_name = kwargs.get("effect")
-        commands = [encode_props({"power": "on"})]
-        if effect_name is not None:
-            try:
-                effect_id = int(effect_name.removeprefix("Effect "))
-            except (AttributeError, ValueError) as err:
-                raise HomeAssistantError(
-                    f"Unsupported Yeelight effect: {effect_name}"
-                ) from err
-            if effect_name != f"Effect {effect_id}" or effect_id not in EFFECT_IDS:
-                raise HomeAssistantError(
-                    f"Unsupported Yeelight effect: {effect_name}"
-                )
-            commands.append(encode_effect(effect_id))
-
-        await self._async_send(commands)
+        """Turn on the light."""
+        await self._async_send(encode_power(True))
         self._attr_is_on = True
         self._attr_color_mode = ColorMode.ONOFF
-        if effect_name is not None:
-            self._attr_effect = effect_name
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Turn off the light."""
-        await self._async_send([encode_props({"power": "off"})])
+        await self._async_send(encode_power(False))
         self._attr_is_on = False
         self._attr_color_mode = None
         self.async_write_ha_state()
 
-    async def _async_send(self, commands: list[bytes]) -> None:
-        """Connect through Home Assistant Bluetooth and send commands."""
+    async def _async_send(self, command: bytes) -> None:
+        """Connect through Home Assistant Bluetooth and wait for the reply."""
         device = bluetooth.async_ble_device_from_address(
             self._hass, self._address, connectable=True
         )
@@ -106,19 +87,53 @@ class YeelightYlyddLight(LightEntity):
                 raise HomeAssistantError(
                     "Yeelight command characteristic was not found"
                 )
-            if "write" in characteristic.properties:
-                response = True
-            elif "write-without-response" in characteristic.properties:
+            if "write-without-response" in characteristic.properties:
                 response = False
+            elif "write" in characteristic.properties:
+                response = True
             else:
                 raise HomeAssistantError(
                     "Yeelight command characteristic is not writable"
                 )
 
-            for command in commands:
-                await client.write_gatt_char(
-                    characteristic, command, response=response
-                )
+            reply = asyncio.get_running_loop().create_future()
+
+            def handle_notification(sender: Any, data: bytearray) -> None:
+                """Resolve the command from its Yeelight JSON-RPC response."""
+                if reply.done():
+                    return
+                try:
+                    message = json.loads(data)
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    return
+                if not isinstance(message, dict) or message.get("id") != COMMAND_ID:
+                    return
+                error = message.get("error")
+                if isinstance(error, dict):
+                    reply.set_exception(
+                        HomeAssistantError(
+                            str(error.get("message", "Yeelight rejected the command"))
+                        )
+                    )
+                elif message.get("result") == ["ok"]:
+                    reply.set_result(None)
+                else:
+                    reply.set_exception(
+                        HomeAssistantError("Unexpected response from Yeelight")
+                    )
+
+            await client.start_notify(
+                NOTIFY_CHARACTERISTIC, handle_notification
+            )
+            await client.write_gatt_char(
+                characteristic, command, response=response
+            )
+            try:
+                await asyncio.wait_for(reply, timeout=5)
+            except TimeoutError as err:
+                raise HomeAssistantError(
+                    "Timed out waiting for a Yeelight command response"
+                ) from err
         except BleakError as err:
             raise HomeAssistantError(
                 f"Unable to send a command to Yeelight {self._address}"
