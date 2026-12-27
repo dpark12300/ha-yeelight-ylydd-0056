@@ -1,7 +1,7 @@
 # Yeelight YLYDD-0056
 
 Home Assistant custom integration for Yeelight YLYDD-0056 Bluetooth string
-lights. It sends the verified JSON-RPC power command over BLE.
+lights. It sends captured Yeelight JSON-RPC power and effect commands over BLE.
 
 ## Installation
 
@@ -21,8 +21,10 @@ reversed. Brightness and color controls are not included because their write
 commands have not been captured.
 
 The integration keeps an optimistic state for commands sent from Home
-Assistant. State changes made in the Yeelight app are not currently reported
-back to Home Assistant.
+Assistant. It keeps a BLE connection open while the integration is loaded,
+reconnects after an unexpected disconnect, and closes the connection when the
+integration is unloaded. State changes made in the Yeelight app are not
+currently reported back to Home Assistant.
 
 ## BLE protocol
 
