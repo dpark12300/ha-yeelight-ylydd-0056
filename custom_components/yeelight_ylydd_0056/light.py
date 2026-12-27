@@ -9,7 +9,11 @@ from bleak.exc import BleakError
 from bleak_retry_connector import establish_connection
 
 from homeassistant.components import bluetooth
-from homeassistant.components.light import ColorMode, LightEntity
+from homeassistant.components.light import (
+    ColorMode,
+    LightEntity,
+    LightEntityFeature,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant
@@ -28,6 +32,7 @@ class YeelightYlyddLight(LightEntity):
     _attr_name = "String lights"
     _attr_should_poll = False
     _attr_supported_color_modes = {ColorMode.ONOFF}
+    _attr_supported_features = LightEntityFeature.EFFECT
     _attr_effect_list = [f"Effect {effect_id}" for effect_id in EFFECT_IDS]
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
