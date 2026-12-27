@@ -12,7 +12,7 @@ from bleak import BleakClient
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak.backends.service import BleakGATTServiceCollection
 from bleak.exc import BleakError
-from bleak_retry_connector import establish_connection
+from bleak_retry_connector import close_stale_connections, establish_connection
 
 from homeassistant.components import bluetooth
 from homeassistant.components.light import (
@@ -98,6 +98,7 @@ class YeelightYlyddLight(LightEntity):
                 f"Yeelight {self._address} is not reachable over Bluetooth"
             )
 
+        await close_stale_connections(device)
         client = await establish_connection(
             BleakClient,
             device,
