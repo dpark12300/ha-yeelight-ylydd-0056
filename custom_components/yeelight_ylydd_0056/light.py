@@ -9,6 +9,8 @@ from typing import Any
 from uuid import UUID
 
 from bleak import BleakClient
+from bleak.backends.characteristic import BleakGATTCharacteristic
+from bleak.backends.service import BleakGATTServiceCollection
 from bleak.exc import BleakError
 from bleak_retry_connector import establish_connection
 
@@ -31,6 +33,7 @@ from .protocol import COMMAND_ID, encode_effect, encode_power
 _LOGGER = logging.getLogger(__name__)
 
 SERVICE_DISCOVERY_TIMEOUT = 5
+SERVICE_DISCOVERY_NOT_READY = "Service Discovery has not been performed yet"
 
 
 class YeelightYlyddLight(LightEntity):
@@ -105,19 +108,34 @@ class YeelightYlyddLight(LightEntity):
         try:
             loop = asyncio.get_running_loop()
             deadline = loop.time() + SERVICE_DISCOVERY_TIMEOUT
-            characteristic = None
-            while characteristic is None:
-                characteristic = client.services.get_characteristic(
-                    UUID(WRITE_CHARACTERISTIC)
-                )
+            service_collection: BleakGATTServiceCollection | None = None
+            service_discovery_error: BleakError | None = None
+            characteristic: BleakGATTCharacteristic | None = None
+            while True:
+                try:
+                    service_collection = client.services
+                except BleakError as err:
+                    if SERVICE_DISCOVERY_NOT_READY not in str(err):
+                        raise
+                    service_discovery_error = err
+                else:
+                    service_discovery_error = None
+                    characteristic = service_collection.get_characteristic(
+                        UUID(WRITE_CHARACTERISTIC)
+                    )
+
                 if characteristic is not None or loop.time() >= deadline:
                     break
                 await asyncio.sleep(0.1)
 
-            services = [
-                (service.uuid, [char.uuid for char in service.characteristics])
-                for service in client.services
-            ]
+            services = (
+                [
+                    (service.uuid, [char.uuid for char in service.characteristics])
+                    for service in service_collection
+                ]
+                if service_collection is not None
+                else []
+            )
             _LOGGER.debug(
                 "Connected to Yeelight %s; discovered GATT services and "
                 "characteristics: %s",
@@ -125,13 +143,18 @@ class YeelightYlyddLight(LightEntity):
                 services,
             )
             if characteristic is None:
+                if service_collection is None and service_discovery_error is not None:
+                    raise HomeAssistantError(
+                        "Yeelight GATT service discovery did not complete: "
+                        f"{service_discovery_error}"
+                    ) from service_discovery_error
                 discovered = sorted(
                     {
                         str(char.uuid)
-                        for service in client.services
+                        for service in service_collection
                         for char in service.characteristics
                     }
-                )
+                ) if service_collection is not None else []
                 found = ", ".join(discovered) if discovered else "none"
                 raise HomeAssistantError(
                     "Yeelight command characteristic "
