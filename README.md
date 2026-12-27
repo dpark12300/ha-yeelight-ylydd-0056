@@ -25,7 +25,9 @@ back to Home Assistant.
 ## BLE protocol
 
 Commands are UTF-8 JSON followed by CRLF and written to characteristic
-`0000ae3c-0000-1000-8000-00805f9b34fb`. For example:
+`0000ae3b-0000-1000-8000-00805f9b34fb`. The paired
+`0000ae3c-0000-1000-8000-00805f9b34fb` characteristic provides notifications.
+For example:
 
 ```json
 {"method":"props","params":{"power":"on"}}
