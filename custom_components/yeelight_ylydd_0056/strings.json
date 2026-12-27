@@ -1,0 +1,19 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Yeelight YLYDD-0056",
+        "description": "Enter the Bluetooth address of your string lights.",
+        "data": {
+          "address": "Bluetooth address"
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "Enter a Bluetooth address in the format AA:BB:CC:DD:EE:FF."
+    },
+    "abort": {
+      "already_configured": "This Bluetooth device is already configured."
+    }
+  }
+}
