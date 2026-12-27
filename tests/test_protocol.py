@@ -17,6 +17,18 @@ _PROTOCOL_MODULE = module_from_spec(_PROTOCOL_SPEC)
 _PROTOCOL_SPEC.loader.exec_module(_PROTOCOL_MODULE)
 encode_effect = _PROTOCOL_MODULE.encode_effect
 encode_power = _PROTOCOL_MODULE.encode_power
+_CONSTANTS_PATH = (
+    Path(__file__).parents[1]
+    / "custom_components"
+    / "yeelight_ylydd_0056"
+    / "const.py"
+)
+_CONSTANTS_SPEC = spec_from_file_location("yeelight_constants", _CONSTANTS_PATH)
+if _CONSTANTS_SPEC is None or _CONSTANTS_SPEC.loader is None:
+    raise RuntimeError("Could not load Yeelight constants")
+_CONSTANTS_MODULE = module_from_spec(_CONSTANTS_SPEC)
+_CONSTANTS_SPEC.loader.exec_module(_CONSTANTS_MODULE)
+EFFECTS = _CONSTANTS_MODULE.EFFECTS
 
 
 class ProtocolTests(unittest.TestCase):
@@ -43,8 +55,39 @@ class ProtocolTests(unittest.TestCase):
             b'{"id":1,"method":"set_fx_effect","params":[80,0,1,{}]}\r\n',
         )
         self.assertEqual(
-            encode_effect(0, 3),
-            b'{"id":1,"method":"set_fx_effect","params":[0,3,1,{}]}\r\n',
+            encode_effect(*EFFECTS["Rainbow"]),
+            b'{"id":1,"method":"set_fx_effect","params":[47,0,1,{}]}\r\n',
+        )
+
+    def test_effect_mappings_match_official_app_capture(self) -> None:
+        """Effect names map to the IDs captured from the Yeelight app."""
+        self.assertEqual(
+            EFFECTS,
+            {
+                "Halloween": (72, 0),
+                "Christmas": (81, 0),
+                "Warm Glow": (97, 0),
+                "Birthday Party": (74, 0),
+                "Independence Day": (80, 0),
+                "Valentine's day": (73, 0),
+                "Snow White": (99, 0),
+                "Candy Cane": (98, 0),
+                "Dreamscape": (79, 0),
+                "Ocean Waves": (42, 0),
+                "Summer": (78, 0),
+                "Cozy": (76, 0),
+                "Starry Sky": (77, 0),
+                "Winter": (39, 0),
+                "Shooting Star": (5, 0),
+                "Rainbow": (47, 0),
+                "Moonlight": (93, 0),
+                "Palette": (96, 0),
+                "Kaleidoscope": (95, 0),
+                "Flower Sea": (91, 0),
+                "Wonderland": (94, 0),
+                "Neon": (92, 0),
+                "Magic": (90, 0),
+            },
         )
 
 

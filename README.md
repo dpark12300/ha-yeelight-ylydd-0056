@@ -13,11 +13,12 @@ adapter or Bluetooth proxy that can connect to the lights.
 
 ## Controls
 
-The light entity supports power and the captured effects: **Independence Day**
-and the observed `(effect_id, custom_id)` pairs `(0, 3)`, `(0, 17)`, `(0, 39)`,
-`(0, 42)`, `(0, 47)`, `(0, 97)`, `(0, 98)`, and `(0, 99)`. The unnamed pairs
-are shown numerically. Brightness and color controls are not included because
-their write commands have not been captured.
+The light entity supports power and all 23 effects shown in the Yeelight app,
+captured from the app's BLE traffic. Their `(effect_id, custom_id)` mappings
+are recorded in `custom_components/yeelight_ylydd_0056/const.py`; the app
+sends each as `[effect_id, 0, 1, {}]`. Earlier failed guesses had the pair
+reversed. Brightness and color controls are not included because their write
+commands have not been captured.
 
 The integration keeps an optimistic state for commands sent from Home
 Assistant. State changes made in the Yeelight app are not currently reported
